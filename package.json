@@ -4,15 +4,44 @@
   "version": "1.0.0",
   "description": "Gamepad-oriented application launcher with AntiMicroX profile switching (Electron port of the Python/GTK original)",
   "main": "dist/src/main/app.js",
+  "homepage": "https://github.com/AnnaAgent97234/gamepad-applauncher",
+  "repository": "github:AnnaAgent97234/gamepad-applauncher",
+  "desktopName": "gamepad-launcher",
   "license": "UNLICENSED",
   "private": true,
+  "build": {
+    "appId": "com.cachyos.GamepadLauncher",
+    "publish": {
+      "provider": "github"
+    },
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "src/renderer/**",
+      "icons/**"
+    ],
+    "linux": {
+      "icon": "build/icon.png",
+      "maintainer": "AnnaAgent97234 <annaagent97234@users.noreply.github.com>",
+      "syncDesktopName": true,
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "synopsis": "Gamepad-oriented application launcher with AntiMicroX profile switching"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json",
     "test": "npm run build && node --test dist/test/",
     "start": "electron .",
     "monitor": "electron . --role=monitor",
     "selftest": "electron . --role=proc-selftest",
-    "dist": "electron-builder --linux"
+    "dist": "electron-builder --linux --publish never"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
