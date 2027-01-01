@@ -1,5 +1,0 @@
-2027-01-01 15:24:22,794 gamepad-profile-monitor INFO: Starting - polling every 2s for Steam/Kodi
-2027-01-01 15:24:22,810 gamepad-profile-monitor INFO: Found controller at /InputDevice/0: Fake Xbox Controller
-2027-01-01 15:24:22,811 gamepad-profile-monitor INFO: Steam/Kodi no longer running -> AntiMicroX switched to Set 1 (navigation)
-2027-01-01 15:24:26,858 gamepad-profile-monitor INFO: Steam/Kodi detected -> AntiMicroX switched to Set 2 (blank)
-2027-01-01 15:24:30,891 gamepad-profile-monitor INFO: Steam/Kodi no longer running -> AntiMicroX switched to Set 1 (navigation)

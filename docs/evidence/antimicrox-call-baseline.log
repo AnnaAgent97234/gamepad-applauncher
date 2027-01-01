@@ -1,5 +1,0 @@
-1798813461.821 SERVICE-UP
-1798813462.810 CALL /InputDevice/0 getSDLName args=None
-1798813462.812 CALL /InputDevice/0 setActiveSetNumber args=(0,)
-1798813466.858 CALL /InputDevice/0 setActiveSetNumber args=(1,)
-1798813470.891 CALL /InputDevice/0 setActiveSetNumber args=(0,)

@@ -140,6 +140,7 @@ function createLauncherWindow(): BrowserWindow {
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
     title: WINDOW_TITLE,
+    icon: path.join(ICONS_DIR, "launcher.jpg"),
     webPreferences: {
       preload: path.join(__dirname, "..", "preload", "preload.js"),
       contextIsolation: true,

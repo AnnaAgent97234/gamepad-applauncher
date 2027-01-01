@@ -43,18 +43,7 @@ On GNOME/XWayland sessions launch with `--ozone-platform=x11`
 the X11 verification tooling used during the migration (window state via xprop,
 XTEST key injection, portal screenshots) only sees X11 surfaces.
 
-## Migration documents
-
-- `docs/analysis.md` — source study of the original (structure, behaviors,
-  contradictions such as the README "Escape hides" claim that the original
-  code never implemented).
-- `docs/parity-matrix.md` — feature-by-feature parity status (F-01…F-24),
-  recorded intentional deltas, port bugs found and fixed during verification,
-  and environment limitations.
-- `docs/evidence/` — screenshots, logs and selftest baselines from both
-  original and port.
-
-## Known limitations (recorded in the parity matrix)
+## Known limitations
 
 - Pointer-click and WM close-button paths could not be exercised live in the
   verification environment (XTEST pointer injection and synthetic WM_DELETE do
