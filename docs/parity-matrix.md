@@ -10,30 +10,30 @@ intentional delta).
 
 | ID | Feature | Original | Port | Notes / evidence |
 |----|---------|----------|------|-------------------|
-| F-01 | Single instance; re-invoke re-presents existing window | Verified (source launcher.py:59-66; GApplication semantics) | Not started | Port: `requestSingleInstanceLock` + `second-instance`; verify in Phase 4 |
-| F-02 | Window title "Launcher", default 1280×650 | Verified (source :70-73; baseline-native.png) | Not started | |
-| F-03 | Header bar shows title + close button | Verified (baseline-native.png) | Not started | Port uses WM titlebar (frame:true); visual parity checked in Phase 4 |
-| F-04 | Wallpaper cover/center background | Verified (source :96-101; baselines) | Not started | |
-| F-05 | Scrim alpha(black,0.32) | Verified (source CSS; baseline pixel sample) | Not started | |
-| F-06 | FlowBox: 4 tiles kodi,steam,youtube,brave; spacing 24; ≤5/row; centered; single selection | Verified (source :120-190; baseline) | Not started | |
-| F-07 | Tile 200×200 circle, alpha(black,0.28), padding 20 | Verified (source CSS; baseline) | Not started | |
-| F-08 | Icon 72px; local `icons/<base>.*` → system dirs → placeholder + stderr warning | Verified (source :192-230; baseline) | Not started | Placeholder = bundled SVG (Electron cannot read GTK icon theme): recorded delta |
-| F-09 | Tile label bold white, 1.45em, text-shadow | Verified (source CSS; baseline) | Not started | |
-| F-10 | Running dot ● green (#007c3d) under running tiles | Verified (source CSS + :296-330; baseline shows dots under kiosk+brave) | Not started | |
-| F-11 | Focus/selected ring accent (#007184, 3px, offset -3px); first tile focused on map | Verified (source CSS + :332-346; baseline-native ring) | Not started | |
-| F-12 | Click/activate tile → spawn cmd | Partial (source :360-380; toast baselines prove handler wiring; click delivery Unverified-live: XTEST pointer dead in this session) | Not started | Verify on port via real click + main-process spawn in Phase 4 |
-| F-13 | youtube guard: kiosk running → toast "<label> is already running" | Verified (source :367; baseline-toast-guard.png) | Not started | |
-| F-14 | Spawn failure → toast "Failed to launch <label>: <msg>" + stderr | Verified (source :374; baseline-toast-youtube-fail.png; live youtube-tv.sh missing) | Not started | |
-| F-15 | F11 toggles fullscreen | Verified (source :267-270,348-352; live F11 via XTEST keys twice; baseline-fullscreen.png) | Not started | |
-| F-16 | Ctrl+Q quits | Unverified-live (source :402-405; XTEST key delivered but app never exited — key went to WM focus, not the XWayland surface) | Not started | Verify on port with real key event in Phase 4 |
-| F-17 | Close button → hide, process stays alive | Partial (process-alive-after-close attempts Verified via ps; true unmapping Unverified-live: synthetic WM_DELETE undeliverable) | Not started | Verify hide + `Map State`-equivalent (isVisible) on port in Phase 4 |
-| F-18 | 2 s poll of running states (any/kiosk/normal per app) | Verified (source :296-330; proc baseline docs/evidence/proc-utils-selftest-baseline.txt) | Not started | |
-| F-19 | Re-present when all targets gone then return (hidden window) | Blocked live (user's Brave keeps any_target true forever) | Not started | Unit test with injected scan on port, Phase 4 |
-| F-20 | Monitor: D-Bus AntiMicroX set switching (0 nav / 1 blank), discover-once + retry, first-cycle sync | Verified against fake service (docs/evidence/antimicrox-call-baseline.log + profile-monitor-baseline.log) | Not started | Port test replays same contract in Phase 4 |
-| F-21 | proc-selftest CLI output parity | Verified baseline saved (docs/evidence/proc-utils-selftest-baseline.txt) | Not started | |
-| F-22 | Toast UI: bottom-center dark pill, × dismiss, ~2 s, queued | Verified (baseline-toast-*.png) | Not started | |
-| F-23 | Log/stderr message parity (monitor + launcher warnings) | Verified (baseline logs) | Not started | |
-| F-24 | Bundle icons/ + wallpaper assets | Verified (icons present in source tree) | Not started | |
+| F-01 | Single instance; re-invoke re-presents existing window | Verified (source launcher.py:59-66; GApplication semantics) | Verified | Live: second instance exits 0 immediately, first instance stays alive, `_NET_ACTIVE_WINDOW` = launcher client (session log 2027-01-01) |
+| F-02 | Window title "Launcher", default 1280×650 | Verified (source :70-73; baseline-native.png) | Verified | `_NET_WM_NAME` = "Launcher" (xprop); 1280×650 client in docs/evidence/electron-launcher.png |
+| F-03 | Header bar shows title + close button | Verified (baseline-native.png) | Verified | WM titlebar with title + close button in electron-launcher.png; CSD replaced per delta 3 |
+| F-04 | Wallpaper cover/center background | Verified (source :96-101; baselines) | Verified | Wallpaper visible in electron-launcher.png (CSS `body.has-wallpaper`) |
+| F-05 | Scrim alpha(black,0.32) | Verified (source CSS; baseline pixel sample) | Verified | CSS scrim; visual parity in electron-launcher.png |
+| F-06 | FlowBox: 4 tiles kodi,steam,youtube,brave; spacing 24; ≤5/row; centered; single selection | Verified (source :120-190; baseline) | Verified | One centered row of 4 tiles in electron-launcher.png |
+| F-07 | Tile 200×200 circle, alpha(black,0.28), padding 20 | Verified (source CSS; baseline) | Verified | Circular tiles in electron-launcher.png |
+| F-08 | Icon 72px; local `icons/<base>.*` → system dirs → placeholder + stderr warning | Verified (source :192-230; baseline) | Verified | Live stderr parity `[launcher] no icon found for 'kodi' (tried ['kodi']), using a placeholder` (+steam); real youtube/brave icons in electron-launcher.png; delta 2 |
+| F-09 | Tile label bold white, 1.45em, text-shadow | Verified (source CSS; baseline) | Verified | Labels in electron-launcher.png |
+| F-10 | Running dot ● green (#007c3d) under running tiles | Verified (source CSS + :296-330; baseline shows dots under kiosk+brave) | Verified | Green dot under Brave in electron-launcher.png via `launcher:state` push |
+| F-11 | Focus/selected ring accent (#007184, 3px, offset -3px); first tile focused on map | Verified (source CSS + :332-346; baseline-native ring) | Verified | Ring moves Kodi→Steam on ArrowRight: docs/evidence/electron-selection.png |
+| F-12 | Click/activate tile → spawn cmd | Partial (source :360-380; toast baselines prove handler wiring; click delivery Unverified-live: XTEST pointer dead in this session) | Partial | Keyboard activation Verified-live (Enter on selected tile → spawn attempt → toast); pointer click Unverified-live (same XTEST-pointer limitation as original) |
+| F-13 | youtube guard: kiosk running → toast "<label> is already running" | Verified (source :367; baseline-toast-guard.png) | Verified | Live: fake kiosk proc (comm `brave` + `BraveYouTubeTV` in cmdline) → Enter on YouTube → toast "YouTube is already running": docs/evidence/electron-youtube-guard.png (wording identical to source :367) |
+| F-14 | Spawn failure → toast "Failed to launch <label>: <msg>" + stderr | Verified (source :374; baseline-toast-youtube-fail.png; live youtube-tv.sh missing) | Verified | Live for kodi (`spawn kodi ENOENT`) and youtube (missing `youtube-tv.sh`): docs/evidence/electron-launch-toast.png, electron-youtube-missing-script.png + stderr parity |
+| F-15 | F11 toggles fullscreen | Verified (source :267-270,348-352; live F11 via XTEST keys twice; baseline-fullscreen.png) | Verified | Live F11 twice via XTEST; `_NET_WM_STATE_FULLSCREEN` set then cleared; docs/evidence/electron-fullscreen.png |
+| F-16 | Ctrl+Q quits | Unverified-live (source :402-405; XTEST ctrl+q sent during original testing but no exit observed; the earlier "key went to WM focus" explanation is discarded — XTEST modifier combos were later proven to reach the port app) | Verified | Port bug found+fixed live: `app.quit()`'s close events were swallowed by close→hide (window hid, process lived); fixed with `quitting` flag (src/main/app.ts:151,199); retest: XTEST ctrl+q → process exits 0, `_NET_CLIENT_LIST` empty |
+| F-17 | Close button → hide, process stays alive | Partial (process-alive-after-close attempts Verified via ps; true unmapping Unverified-live: synthetic WM_DELETE undeliverable) | Partial | Hide-on-close handler behavior observed live during the F-16 bug episode (window unmapped, process resident); WM-originated close undeliverable in this session (synthetic WM_DELETE ignored by mutter; Alt+F4 XTEST combo produces no WM action) — same limitation as original |
+| F-18 | 2 s poll of running states (any/kiosk/normal per app) | Verified (source :296-330; proc baseline docs/evidence/proc-utils-selftest-baseline.txt) | Verified | `launcher:state` pushes drive live dots; scan output diff-identical to baseline (see F-21) |
+| F-19 | Re-present when all targets gone then return (hidden window) | Blocked live (user's Brave keeps any_target true forever) | Unverified | Re-present edge (any_target true→false) unreachable live while user's Brave runs; re-present-on-activation path Verified via F-01; code path src/main/app.ts poll worker |
+| F-20 | Monitor: D-Bus AntiMicroX set switching (0 nav / 1 blank), discover-once + retry, first-cycle sync | Verified against fake service (docs/evidence/antimicrox-call-baseline.log + profile-monitor-baseline.log) | Verified | Live vs fake D-Bus AntiMicroX: `getSDLName` → `setActiveSetNumber(0)` → `(1)` on fake-kodi start → `(0)` on stop, zero warnings: docs/evidence/electron-monitor-run.log; port bug found+fixed: call signature `"(i)"` → `"i"` (src/main/monitor.ts:65-68); 15 unit tests green |
+| F-21 | proc-selftest CLI output parity | Verified baseline saved (docs/evidence/proc-utils-selftest-baseline.txt) | Verified | `--role=proc-selftest` output diff-identical to baseline (Steam/Kodi False, Brave any True, kiosk False, normal Brave True, steam_or_kodi False, any_target True) |
+| F-22 | Toast UI: bottom-center dark pill, × dismiss, ~2 s, queued | Verified (baseline-toast-*.png) | Verified | Pill + × visible in electron-launch-toast.png / electron-youtube-guard.png; color approximation per delta 5 |
+| F-23 | Log/stderr message parity (monitor + launcher warnings) | Verified (baseline logs) | Verified | Live stderr lines match originals (`no icon found`, `failed to launch`, monitor `gamepad-profile-monitor LEVEL:` with python-style timestamps) |
+| F-24 | Bundle icons/ + wallpaper assets | Verified (icons present in source tree) | Verified | Bundled icons used live (youtube.png real icon; placeholder.svg fallback) |
 
 ## Recorded intentional deltas
 
@@ -45,11 +45,40 @@ intentional delta).
    close button semantics preserved.
 4. **README "Escape hides"**: not implemented in either (source has no Escape
    handler); README contradiction logged in analysis.md §1.1.
+5. **Toast surface**: port pill uses `rgba(45,45,45,0.95)` as a visual
+   approximation of the GTK pill; toast wordings match the source strings
+   exactly (verified live for launch-failure and duplicate-guard toasts).
+6. **Launch flag**: on this GNOME/XWayland session the port must be launched
+   with `--ozone-platform=x11` for X11-tool-based verification (title state,
+   XTEST keys, portal screenshots); without the flag the app runs but the
+   X11 verification tooling cannot see it.
+
+## Port bugs found and fixed during verification (parity fixes, not deltas)
+
+1. **D-Bus call signature** (src/main/monitor.ts:65-68): `setActiveSetNumber`
+   was sent with signature `"(i)"`, producing
+   `D-Bus call to AntiMicroX failed (expecting an array for signature '(i)'
+   (got number))` on every cycle. Fixed to signature `"i"` with body
+   `[setNumber]` (Gio convention: the parameter list is the tuple; on the wire
+   each argument keeps its own type). Verified live against the fake service.
+2. **Quit swallowed by close→hide** (src/main/app.ts:147-154,197-201):
+   `app.quit()` emits window `close` events; the hide-on-close handler
+   `preventDefault()`ed them, converting Ctrl+Q into a hide (window unmapped,
+   process alive). The original GTK app destroys its window on programmatic
+   quit, so Ctrl+Q exits there. Fixed with a module-level `quitting` flag
+   bypassing the hide during quit. Verified live: Ctrl+Q now exits with 0.
 
 ## Environment limitations affecting verification
 
 - XTEST pointer injection and synthetic WM_DELETE do not reach XWayland
   surfaces in this session (analysis.md §2) → F-12/F-16/F-17 original-side
-  live verification impossible; port-side verification uses main-process APIs.
+  live verification impossible; port-side verification uses main-process APIs
+  and XTEST keyboard events (which do deliver, modifiers included).
+- Alt+F4 sent via XTEST produces no observable WM action in this session
+  (Ctrl combos demonstrably reach the app), so the WM close-button path stays
+  Unverified-live on both sides.
 - No root → no xvfb/xdotool for alternate input paths.
-- Real Brave running → F-19 blocked live on original.
+- Real Brave running → F-19 blocked live on original, Unverified-live on port.
+- The monitor role without `--ozone-platform=x11` prints a harmless
+  `--ozone-platform=wayland is not compatible with Vulkan` ERROR line (no
+  window in that role).

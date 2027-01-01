@@ -63,7 +63,9 @@ export class DbusAmxClient implements AmxClient {
   }
 
   async setActiveSetNumber(objectPath: string, setNumber: number): Promise<void> {
-    await this.call(objectPath, "setActiveSetNumber", "(i)", [setNumber]);
+    // Gio convention: the parameter list is the tuple; on the wire each arg
+    // keeps its own type, so a single int argument is signature "i".
+    await this.call(objectPath, "setActiveSetNumber", "i", [setNumber]);
   }
 }
 

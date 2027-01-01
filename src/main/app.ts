@@ -2,7 +2,7 @@
 //   (default)  launcher window
 //   --role=monitor        AntiMicroX profile monitor daemon (no window)
 //   --role=proc-selftest  print the proc_utils selftest table and exit
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -146,12 +146,17 @@ function createLauncherWindow(): BrowserWindow {
   });
   // close-request hides instead of quitting (resident launcher, parity).
   win.on("close", (event) => {
+    // app.quit() closes windows; without the flag the hide would swallow
+    // the quit (the original GTK app destroys its window on quit).
+    if (quitting) return;
     event.preventDefault();
     win.hide();
   });
   void win.loadFile(INDEX_HTML);
   return win;
 }
+
+let quitting = false;
 
 function registerLauncherIpc(getWindow: () => BrowserWindow | null): void {
   const apps = APPS.map((entry) => ({
@@ -191,6 +196,7 @@ function registerLauncherIpc(getWindow: () => BrowserWindow | null): void {
 
   ipcMain.handle("launcher:quit", (event) => {
     if (!isTrustedSender(event)) return;
+    quitting = true;
     app.quit();
   });
 }
@@ -200,6 +206,8 @@ function startLauncher(): void {
     app.quit();
     return;
   }
+  // The original Gtk.ApplicationWindow has no menu bar.
+  Menu.setApplicationMenu(null);
   const win = createLauncherWindow();
   registerLauncherIpc(() => BrowserWindow.getAllWindows()[0] ?? null);
   app.on("second-instance", () => {
@@ -211,6 +219,7 @@ function startLauncher(): void {
   // Poll worker: same edge semantics as the original poll thread.
   let wasRunning = scanStatus().any_target;
   setInterval(() => {
+    if (win.isDestroyed()) return;
     const status = scanStatus();
     const running = status.any_target;
     if (wasRunning && !running) {
