@@ -1,70 +1,328 @@
-# Gamepad Launcher (Electron port)
+# Gamepad Launcher
 
-Gamepad-oriented application launcher with AntiMicroX profile switching.
-Electron + strict-TypeScript port of the Python/GTK original
-(`~/dev/gamepad-applauncher-src`, upstream
-`AnnaAgent97234/gamepad-applauncher`). No Python at runtime.
+A gamepad-driven application launcher for Linux living-room PCs. Five large
+tiles — **Kodi**, **Steam**, **YouTube TV**, **Brave**, **Eglantine** —
+navigated entirely with a gamepad. AntiMicroX maps the pad to arrow keys and
+Enter; a small monitor process switches AntiMicroX between two profile sets
+automatically: the navigation set while the launcher is in front, and a blank
+(pass-through) set while a media app is running, so the gamepad controls that
+app directly.
 
-## What it does
+Electron + TypeScript port of the original Python/GTK launcher.
 
-- Fullscreen-friendly launcher window (1504×750, wallpaper + scrim) with five
-  tiles: **Kodi**, **Steam**, **YouTube TV**, **Brave**, **Eglantine**.
-- Arrow keys move a selection ring; **Enter** launches; **F11** toggles
-  fullscreen; **Ctrl+Q** quits (the window hides on close and the process
-  stays alive, matching the original).
-- When Kodi, Steam or Eglantine closes, the launcher re-presents itself
-  automatically.
-- The Eglantine tile launches `~/Downloads/eglantine-linux-x86_64-pgo.AppImage`
-  (the install path the original expects).
-- Duplicate-launch guard: while the YouTube TV kiosk browser runs, launching
-  YouTube again toasts "YouTube is already running".
-- Launch failures toast `Failed to launch <label>: <msg>` and log to stderr.
-- Green dots under tiles whose apps are running (2 s process scan).
-- **Monitor role** (`--role=monitor`): switches the AntiMicroX profile set on
-  the D-Bus session bus — set 0 (nav) while Kodi/Steam/Eglantine run, set 1
-  (blank) otherwise — mirroring `profile_monitor.py`.
-- **proc-selftest role** (`--role=proc-selftest`): prints the same running-state
-  table as the original's `proc_utils` selftest and exits (parity harness).
+## Features
 
-## Build, run, test
+- Five tiles: Kodi, Steam, YouTube TV, Brave, Eglantine.
+- Full gamepad control: D-pad/stick to move between tiles, A to launch.
+- Running indicators: a dot marks tiles whose app is running (2-second `/proc`
+  scan).
+- Launch-failure toasts (no success toast — the app taking over the screen is
+  the success signal).
+- Duplicate-launch guard for the YouTube TV tile only.
+- Three roles from one binary:
 
-```sh
+  | Role | Invocation | Purpose |
+  |---|---|---|
+  | launcher (default) | `gamepad-applauncher` | The tile UI |
+  | monitor | `gamepad-applauncher --role=monitor` | Keeps the AntiMicroX set in sync with running apps |
+  | selftest | `gamepad-applauncher --role=proc-selftest` | Prints the current process-scan state and exits (debugging) |
+
+## Prerequisites
+
+Reference environment: Arch Linux / CachyOS with GNOME on Wayland. The
+launcher unit runs with `--ozone-platform=x11` (XWayland); native Wayland is
+untested. X11 sessions work too.
+
+- **Node.js ≥ 22** and npm, with network access (for building from source).
+- **AntiMicroX** — a build with Qt6 (required for its D-Bus interface), running
+  as a user service, with a gamepad profile that has two sets:
+  - **Set 1 (navigation)**: D-pad/stick → arrow keys, A → Enter.
+  - **Set 2 (blank)**: no mappings — the gamepad passes through to the app.
+
+  Note: AntiMicroX's XML may not list an empty set; confirm in the GUI that
+  Set 2 exists and is empty.
+- Apps on `PATH`: `kodi`, `steam`, `brave`.
+- `~/.local/bin/youtube-tv.sh` — the YouTube TV kiosk script (see example D).
+- `~/Downloads/eglantine-linux-x86_64-pgo.AppImage` — the Eglantine app. If
+  this file is missing the tile still appears; launching it just shows a
+  failure toast.
+- `fuse2` to run AppImages.
+
+## How to install
+
+### Build from source
+
+```bash
+git clone https://github.com/AnnaAgent97234/gamepad-applauncher.git
+cd gamepad-applauncher
+git checkout migrate/electron   # remove this line once the branch is merged into main
 npm ci
-npm run build        # tsc, strict, two projects (main+renderer, tests)
-npm test             # build + node --test dist/test/
-npm start            # launcher
-npm run monitor      # D-Bus profile monitor
-npm run selftest     # running-state table, exits 0
-npm run dist         # electron-builder → release/ (AppImage + deb)
+npm run dist
 ```
 
-On GNOME/XWayland sessions launch with `--ozone-platform=x11`
-(`npx electron . --ozone-platform=x11`): the app itself runs either way, but
-the X11 verification tooling used during the migration (window state via xprop,
-XTEST key injection, portal screenshots) only sees X11 surfaces.
+`npm run dist` packages `release/linux-unpacked/` plus an AppImage and a
+`.deb` in `release/`. The `.deb` targets Debian/Ubuntu only — Arch/CachyOS
+users should use the AppImage or the unpacked directory. The packaged app
+bundles `dist/`, `src/renderer/` and `icons/` (appId
+`com.cachyos.GamepadLauncher`).
+
+Install the unpacked build:
+
+```bash
+mkdir -p ~/.local/opt/gamepad-applauncher
+cp -a release/linux-unpacked/. ~/.local/opt/gamepad-applauncher/
+```
+
+To run from source without packaging: `npm run build && npm start`.
+
+npm note: recent npm versions restrict dependency install scripts by default,
+so the Electron binary may not download during `npm ci`. If `npm start`
+complains about a missing Electron binary, fetch it with
+`node node_modules/electron/install.js`.
+
+### npm scripts
+
+| Script | Purpose |
+|---|---|
+| `npm run build` | Compile the main, renderer and test TypeScript |
+| `npm test` | Build, then run the unit tests. One test (`live parity`) runs the original Python `proc_utils.py` selftest when a sibling `gamepad-applauncher-src` checkout exists; it is skipped otherwise. |
+| `npm start` | Run the launcher from source |
+| `npm run monitor` | Run the monitor role from source |
+| `npm run selftest` | Run the process-scan selftest from source |
+| `npm run dist` | Package the AppImage and `.deb` with electron-builder |
+
+### Autostart services
+
+Two user systemd units keep the launcher and the monitor alive across logins.
+
+`~/.config/systemd/user/gamepad-launcher.service`:
+
+```ini
+[Unit]
+Description=Gamepad Launcher
+After=graphical-session.target antimicrox.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/opt/gamepad-applauncher/gamepad-applauncher --ozone-platform=x11
+KillMode=process
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+```
+
+`~/.config/systemd/user/gamepad-profile-monitor.service`:
+
+```ini
+[Unit]
+Description=Gamepad AntiMicroX profile monitor
+After=graphical-session.target antimicrox.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/opt/gamepad-applauncher/gamepad-applauncher --role=monitor --ozone-platform=headless
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+```
+
+Then:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now gamepad-launcher gamepad-profile-monitor
+```
+
+Keep the existing `antimicrox.service` enabled — the monitor talks to
+AntiMicroX over session D-Bus.
+
+### Migration from the Python original
+
+If you ran the Python/GTK version:
+
+1. The new monitor unit reuses the name `gamepad-profile-monitor.service` —
+   back up the old `~/.config/systemd/user/gamepad-profile-monitor.service`
+   before installing the new one.
+2. Disable and remove the old autostart entry
+   `~/.config/autostart/gamepad-launcher.desktop` (it launches
+   `~/.local/bin/gamepad-launcher`, which runs the Python `launcher.py`).
+3. Install the new units as above, then:
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable gamepad-launcher gamepad-profile-monitor
+   systemctl --user restart gamepad-launcher gamepad-profile-monitor
+   ```
+
+4. Keep `antimicrox.service` as is.
+5. Only after the new units are confirmed working, remove the old Python
+   install: `~/.local/share/gamepad-launcher/` and the
+   `~/.local/bin/gamepad-launcher` wrapper.
+
+## How to use
+
+| Input | Action |
+|---|---|
+| D-pad / stick (mapped to arrows by AntiMicroX) | Previous/next tile — Up behaves as Left, Down behaves as Right |
+| A (Enter) | Launch the selected tile |
+| F11 | Toggle fullscreen |
+| Ctrl+Q | Quit |
+| Window close button | Hide the launcher (the process keeps running) |
+
+The launcher re-appears once **all** target applications (Kodi, Steam,
+Eglantine, Brave and the YouTube kiosk) have closed.
+
+## How it works
+
+**Launcher** renders the tiles and launches apps with their configured
+command. A 2-second `/proc` scan marks running apps (matching on the process
+`comm`, lowercased, truncated to 15 characters); the YouTube kiosk is
+identified as a `brave` process whose command line contains the marker
+directory `BraveYouTubeTV`. A failed launch produces a toast; the YouTube TV
+tile refuses to launch a second instance while its kiosk is running.
+
+**Monitor** (`--role=monitor`) reads the controller's active set from
+AntiMicroX over session D-Bus every 2 seconds and corrects drift:
+
+- Kodi, Steam or Eglantine running → set index **1** (UI "Set 2", blank): the
+  gamepad passes through so those apps are controlled directly.
+- Otherwise → set index **0** (UI "Set 1", navigation).
+
+If a D-Bus call fails (pad unplugged, AntiMicroX restarted), the monitor
+re-probes `/InputDevice/0` through `/InputDevice/4` for the first available
+device; only the first controller found is managed. D-Bus details: bus name
+`io.github.antimicrox`, interface `io.github.antimicrox.InputDevice`, methods
+`getSDLName`, `getActiveSetNumber`, `setActiveSetNumber` (Qt6 builds only).
+
+**Selftest** (`--role=proc-selftest`) prints the current scan state
+(per-app running flags plus the pass-through/any-target aggregates) and
+exits — the unit tests pin this output format.
+
+**Icons**: per tile, first `icons/<iconBase>.{svg,png,jpg,jpeg,webp}`; then
+each `iconNames` entry as `svg`/`png` in `/usr/share/pixmaps`, the system
+hicolor directories and `~/.local/share/icons/hicolor`; falling back to the
+bundled placeholder.
+
+## Examples
+
+### A. First-run checklist
+
+1. `systemctl --user status gamepad-launcher gamepad-profile-monitor` — both
+   `active (running)`.
+2. Connect the gamepad. AntiMicroX should show it on **Set 1 (navigation)**.
+3. The launcher appears; move with the D-pad; press A on Kodi — Kodi starts.
+4. While Kodi runs, the monitor switches AntiMicroX to **Set 2 (blank)** — the
+   gamepad now controls Kodi.
+5. Close Kodi (and any other target apps) — the launcher re-appears and the
+   monitor returns AntiMicroX to Set 1.
+6. Unplug and replug the pad: the monitor rediscovers the device and restores
+   the correct set.
+
+### B. Add a tile that keeps navigation (e.g. Firefox)
+
+Add the entry to `APPS` in `src/shared/config.ts`:
+
+```ts
+{ id: "firefox", label: "Firefox", iconNames: ["firefox"], command: ["firefox"] },
+```
+
+Then teach the process scan about it in `src/main/procScan.ts`: add
+`"firefox"` to the app set, add `firefox: boolean` to `ScanStatus`, add a
+branch in `scanStatus()`, and include it in `any_target` /
+`anyTargetAppRunning()` so the launcher re-appears when Firefox is the only
+app left running. Mirror the new field in both copies of `ScanStatus`
+(`src/preload/preload.ts` and `src/renderer/api.d.ts`).
+
+Notes:
+
+- `id` must equal the `ScanStatus` key.
+- Do **not** set `guardDuplicate: true` — the guard always checks the YouTube
+  kiosk, so Firefox would be refused whenever YouTube TV is running.
+- A sixth tile wraps to a second row.
+- `src/main/selftest.ts` hardcodes the app keys (its output lines and the dict
+  repr), so extend it too. The `live parity` test compares the selftest output
+  against the original Python `proc_utils.py`, which does not know about
+  Firefox — adjust that expectation (and the `APPS` expectations and fixtures
+  in `test/*.test.ts`) accordingly.
+
+### C. Add a tile that blanks navigation (e.g. a media app)
+
+Everything in example B, plus: add the app to `passThroughAppsRunning()` and
+to the `pass_through` aggregate in `scanStatus()` (`src/main/procScan.ts`).
+While that app runs, the monitor switches AntiMicroX to the blank set (D-Bus
+index 1) so the gamepad controls the app directly.
+
+### D. A script-backed tile: the YouTube TV kiosk
+
+The YouTube TV tile launches a script instead of a binary:
+`~/.local/bin/youtube-tv.sh` (the tile's command is the absolute path to it,
+so it works regardless of the `PATH` the launcher runs with). The script:
+
+```bash
+#!/bin/bash
+# Launches YouTube's TV interface in a Brave kiosk window.
+#
+# Fixes vs the original version:
+#   - Uses a dedicated --user-data-dir. Without this, if a normal Brave
+#     window is already open, Chromium's single-instance-per-profile lock
+#     means this just opens a tab in the *existing* window instead of a
+#     real --kiosk instance (and ignores --user-agent). A separate profile
+#     lets this run fully independently of the "Brave" launcher tile.
+#   - `exec`'d so this script's PID *is* Brave's PID (matters for process
+#     monitoring/signal handling - no dangling bash parent left behind).
+#   - A couple of quiet-kiosk flags so restore-session/crash bubbles don't
+#     pop up and steal focus in the middle of kiosk mode.
+#
+# NOTE: the profile directory name "BraveYouTubeTV" is used verbatim by
+# proc_utils.py to tell this kiosk instance apart from a normal Brave
+# window (both show up as process name "brave"). If you rename it here,
+# update YOUTUBE_PROFILE_MARKER in proc_utils.py to match.
+
+PROFILE_DIR="$HOME/.config/BraveYouTubeTV"
+mkdir -p "$PROFILE_DIR"
+
+exec brave \
+  --kiosk \
+  --user-data-dir="$PROFILE_DIR" \
+  --no-first-run \
+  --disable-session-crashed-bubble \
+  --disable-infobars \
+  --user-agent="Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/5.0 TV Safari/538.1" \
+  "https://www.youtube.com/tv"
+```
+
+Two details matter for the rest of the system:
+
+- The dedicated `--user-data-dir="$HOME/.config/BraveYouTubeTV"` is what lets
+  the process scan tell this kiosk apart from a normal Brave window — both
+  show up as `brave` on `comm`. The scan identifies the kiosk by the marker
+  directory in the command line; the constant is `YOUTUBE_PROFILE_MARKER` in
+  `src/shared/config.ts`. If you rename the directory here, update that
+  constant to match.
+- `exec` makes the script's PID be Brave's PID — no dangling bash parent for
+  the process scan or signals to trip over.
+
+(The Tizen/SMART-TV user agent is what makes YouTube serve its TV interface;
+the quiet-kiosk flags stop restore-session and crash bubbles from stealing
+focus mid-kiosk.)
 
 ## Known limitations
 
-- Pointer-click and WM close-button paths could not be exercised live in the
-  verification environment (XTEST pointer injection and synthetic WM_DELETE do
-  not reach XWayland surfaces); keyboard activation and programmatic
-  close/hide were verified instead.
-- The re-present-when-all-targets-closed edge is unreachable live while a
-  target app (e.g. the user's Brave) is running; the re-present-on-activation
-  path is verified.
-- Icons: local `icons/<base>.*` files are used when present; otherwise a
-  bundled placeholder SVG (the original queried the GTK icon theme).
-  `icons/eglantine.png` ships with the port, so the Eglantine tile uses its
-  real icon.
-- Toast pill color is a visual approximation of the GTK pill; toast wordings
-  match the original strings exactly.
-- The monitor role without `--ozone-platform=x11` prints a harmless Vulkan
-  warning line (that role creates no window).
-
-## Packaging
-
-`npm run dist` produces `release/Gamepad Launcher-*.AppImage` and `.deb`
-(appId `com.cachyos.GamepadLauncher`, category Game). The packaged app bundles
-`dist/` (compiled main/renderer/tests), `src/renderer/` (HTML/CSS) and
-`icons/`; the 512×512 app icon lives in `build/icon.png` (build resources,
-not shipped in the app payload).
+- Only the first controller found (lowest `/InputDevice/N` index) is managed;
+  multi-pad setups are not supported.
+- Native Wayland is untested — the launcher unit forces
+  `--ozone-platform=x11` (XWayland).
+- The Escape key is not handled: only Ctrl+Q quits, and the window close
+  button hides.
+- The launcher re-appears only when **all** target apps have closed; since a
+  normal Brave window counts as a target, having Brave open blocks
+  re-appearance even with Kodi/Steam/Eglantine closed.
+- Pointer clicks and the window-manager close button were not exercised live
+  on the reference machine (the keyboard/gamepad paths were).
+- Toast pill color is an approximation of the original (the wording is exact).
+- The monitor role may print a harmless Vulkan warning when run without an
+  `--ozone-platform` flag; it does not affect monitoring.
+- The `.deb` package targets Debian/Ubuntu; use the AppImage or the unpacked
+  build on Arch/CachyOS.
