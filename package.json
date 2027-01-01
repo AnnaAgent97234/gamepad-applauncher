@@ -37,7 +37,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json",
-    "test": "npm run build && node --test dist/test/",
+    "test": "npm run build && node --test dist/test/*.test.js",
     "start": "electron .",
     "monitor": "electron . --role=monitor",
     "selftest": "electron . --role=proc-selftest",
