@@ -2,7 +2,8 @@
 """
 Gamepad Launcher
 
-Native GTK4 / libadwaita launcher for Kodi, Steam, YouTube (TV) and Brave.
+Native GTK4 / libadwaita launcher for Kodi, Steam, Eglantine, YouTube (TV)
+and Brave.
 Navigable with a gamepad via AntiMicroX Set 1, which is expected to map:
 
     D-Pad / left stick  -> Arrow keys
@@ -13,8 +14,8 @@ The app itself only ever deals in plain keyboard input; all gamepad-to-key
 translation is AntiMicroX's job.
 
 Behaviour:
-  - A background thread polls every 2s for whether Kodi/Steam/Brave (which
-    covers both the "Brave" tile and the YouTube-TV kiosk) are still
+  - A background thread polls every 2s for whether Kodi/Steam/Eglantine/Brave
+    (which covers both the "Brave" tile and the YouTube-TV kiosk) are still
     running, doing a single /proc scan per tick (see proc_utils.scan_status).
     Results are handed back to the GTK main thread via GLib.idle_add, so the
     polling itself never blocks the UI. The moment none of the target apps
@@ -84,6 +85,17 @@ APPS = [
         "icon_names": ["brave-browser", "brave-desktop", "brave"],
         "command": ["brave"],
         "is_running": proc_utils.brave_normal_running,
+    },
+    {
+        "id": "eglantine",
+        "label": "Eglantine",
+        # Switch emulator shipped as an AppImage; the tile icon was
+        # extracted from the AppImage itself (icons/eglantine.png), with
+        # the AppImage's own icon name as a system-theme fallback.
+        "icon_base": "eglantine",
+        "icon_names": ["dev.eglantine.eglantine"],
+        "command": [str(Path.home() / "Downloads/eglantine-linux-x86_64-pgo.AppImage")],
+        "is_running": lambda: proc_utils.is_any_running(proc_utils.EGLANTINE_NAMES),
     },
 ]
 
@@ -196,7 +208,12 @@ def load_icon_image(app_entry, pixel_size=TILE_ICON_SIZE):
 class LauncherWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Launcher")
-        self.set_default_size(1280, 650)
+        # Sizing for one row of 5 tiles (TILE_SIZE=200, column_spacing=24):
+        # the tile row is 5*200 + 4*24 = 1096px wide. The old window (1280)
+        # left (1280 - (4*200 + 3*24)) / 2 = 204px of margin on each side of
+        # a 4-tile row; keeping that same 204px margin with 5 tiles means
+        # 1096 + 2*204 = 1504px wide. Height follows proportionally.
+        self.set_default_size(1504, 750)
 
         self.tiles = {}  # app_id -> Gtk.FlowBoxChild
 
@@ -215,7 +232,7 @@ class LauncherWindow(Adw.ApplicationWindow):
         # reliably respects valign/halign - do the actual 2D centering
         # within whatever height that ends up being (the window's content
         # area, not the monitor).
-        clamp = Adw.Clamp(maximum_size=1400)
+        clamp = Adw.Clamp(maximum_size=1600)
         clamp.set_hexpand(True)
         clamp.set_vexpand(True)
 

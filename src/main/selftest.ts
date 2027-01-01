@@ -1,11 +1,13 @@
 // Port of the `python3 proc_utils.py` selftest: identical output lines,
 // including the Python dict repr of scan_status().
+import { EGLANTINE_NAMES } from "../shared/config";
 import {
   anyTargetAppRunning,
   braveNormalRunning,
   braveRunningAny,
+  isAnyRunning,
+  passThroughAppsRunning,
   scanStatus,
-  steamOrKodiRunning,
   youtubeKioskRunning,
   type ScanStatus,
 } from "./procScan";
@@ -22,7 +24,8 @@ export function formatStatusDict(s: ScanStatus): string {
     `'steam': ${pyBool(s.steam)}`,
     `'youtube': ${pyBool(s.youtube)}`,
     `'brave': ${pyBool(s.brave)}`,
-    `'steam_or_kodi': ${pyBool(s.steam_or_kodi)}`,
+    `'eglantine': ${pyBool(s.eglantine)}`,
+    `'pass_through': ${pyBool(s.pass_through)}`,
     `'any_target': ${pyBool(s.any_target)}`,
   ];
   return `{${parts.join(", ")}}`;
@@ -33,11 +36,12 @@ export function selftestLines(scan: () => ScanStatus, root = "/proc"): string[] 
   return [
     `Steam running       : ${pyBool(s.steam)}`,
     `Kodi running         : ${pyBool(s.kodi)}`,
+    `Eglantine running    : ${pyBool(isAnyRunning(EGLANTINE_NAMES, root))}`,
     `Brave (any) running   : ${pyBool(braveRunningAny(root))}`,
     `  - YouTube-TV kiosk  : ${pyBool(s.youtube)}`,
     `  - normal Brave      : ${pyBool(braveNormalRunning(root))}`,
     "",
-    `steam_or_kodi_running() [suspends AntiMicroX] : ${pyBool(steamOrKodiRunning(root))}`,
+    `pass_through_apps_running() [suspends AntiMicroX] : ${pyBool(passThroughAppsRunning(root))}`,
     `any_target_app_running() [keeps launcher hidden] : ${pyBool(anyTargetAppRunning(root))}`,
     "",
     "scan_status() [single-pass, used by the hot poll loops]:",

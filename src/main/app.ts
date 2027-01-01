@@ -92,7 +92,10 @@ function resolveIconFile(entry: AppEntry): string {
     process.stderr.write(
       `[launcher] no ${entry.iconBase}.* file found in ${ICONS_DIR}\n`,
     );
-  } else if (entry.iconNames !== undefined) {
+  }
+  // Python's load_icon_image falls through to the icon names when the local
+  // file is missing; keep the same chain here.
+  if (entry.iconNames !== undefined) {
     for (const name of entry.iconNames) {
       const system = findSystemIconFile(name);
       if (system !== null) return system;

@@ -7,18 +7,22 @@ Electron + strict-TypeScript port of the Python/GTK original
 
 ## What it does
 
-- Fullscreen-friendly launcher window (1280×650, wallpaper + scrim) with four
-  tiles: **Kodi**, **Steam**, **YouTube TV**, **Brave**.
+- Fullscreen-friendly launcher window (1504×750, wallpaper + scrim) with five
+  tiles: **Kodi**, **Steam**, **YouTube TV**, **Brave**, **Eglantine**.
 - Arrow keys move a selection ring; **Enter** launches; **F11** toggles
   fullscreen; **Ctrl+Q** quits (the window hides on close and the process
   stays alive, matching the original).
+- When Kodi, Steam or Eglantine closes, the launcher re-presents itself
+  automatically.
+- The Eglantine tile launches `~/Downloads/eglantine-linux-x86_64-pgo.AppImage`
+  (the install path the original expects).
 - Duplicate-launch guard: while the YouTube TV kiosk browser runs, launching
   YouTube again toasts "YouTube is already running".
 - Launch failures toast `Failed to launch <label>: <msg>` and log to stderr.
 - Green dots under tiles whose apps are running (2 s process scan).
 - **Monitor role** (`--role=monitor`): switches the AntiMicroX profile set on
-  the D-Bus session bus — set 0 (nav) while Kodi/Steam run, set 1 (blank)
-  otherwise — mirroring `profile_monitor.py`.
+  the D-Bus session bus — set 0 (nav) while Kodi/Steam/Eglantine run, set 1
+  (blank) otherwise — mirroring `profile_monitor.py`.
 - **proc-selftest role** (`--role=proc-selftest`): prints the same running-state
   table as the original's `proc_utils` selftest and exits (parity harness).
 
@@ -61,6 +65,8 @@ XTEST key injection, portal screenshots) only sees X11 surfaces.
   path is verified.
 - Icons: local `icons/<base>.*` files are used when present; otherwise a
   bundled placeholder SVG (the original queried the GTK icon theme).
+  `icons/eglantine.png` ships with the port, so the Eglantine tile uses its
+  real icon.
 - Toast pill color is a visual approximation of the GTK pill; toast wordings
   match the original strings exactly.
 - The monitor role without `--ozone-platform=x11` prints a harmless Vulkan

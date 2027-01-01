@@ -10,7 +10,7 @@ import {
   iterProcs,
   isAnyRunning,
   scanStatus,
-  steamOrKodiRunning,
+  passThroughAppsRunning,
   youtubeKioskRunning,
 } from "../src/main/procScan";
 
@@ -50,21 +50,37 @@ test("scanStatus: full fixture matches per-app classification", () => {
   makeProc(root, "200", "brave\n", ["brave", "--user-data-dir=/home/x/BraveYouTubeTV", "--kiosk"]);
   makeProc(root, "300", "brave-browser\n", ["brave-browser"]);
   makeProc(root, "400", "steam\n", ["steam"]);
+  makeProc(root, "500", "eglantine-linux\n", ["./eglantine-linux-x86_64-pgo.AppImage"]);
   const status = scanStatus(root);
   assert.deepEqual(status, {
     kodi: true,
     steam: true,
     youtube: true,
     brave: true,
-    steam_or_kodi: true,
+    eglantine: true,
+    pass_through: true,
     any_target: true,
   });
   assert.equal(isAnyRunning(["kodi.bin", "kodi-standalone"], root), true);
-  assert.equal(steamOrKodiRunning(root), true);
+  assert.equal(passThroughAppsRunning(root), true);
   assert.equal(youtubeKioskRunning(root), true);
   assert.equal(braveNormalRunning(root), true);
   assert.equal(braveRunningAny(root), true);
   assert.equal(anyTargetAppRunning(root), true);
+});
+
+test("scanStatus: eglantine alone passes through", () => {
+  const root = makeRoot();
+  makeProc(root, "500", "eglantine\n", ["./eglantine-linux-x86_64-pgo.AppImage"]);
+  assert.deepEqual(scanStatus(root), {
+    kodi: false,
+    steam: false,
+    youtube: false,
+    brave: false,
+    eglantine: true,
+    pass_through: true,
+    any_target: true,
+  });
 });
 
 test("scanStatus: kiosk-only brave is youtube, not brave", () => {
@@ -77,6 +93,20 @@ test("scanStatus: kiosk-only brave is youtube, not brave", () => {
   assert.equal(braveRunningAny(root), true);
 });
 
+test("scanStatus: normal brave alone is any_target, not pass_through", () => {
+  const root = makeRoot();
+  makeProc(root, "200", "brave\n", ["brave", "--user-data-dir=/home/x/Brave"]);
+  assert.deepEqual(scanStatus(root), {
+    kodi: false,
+    steam: false,
+    youtube: false,
+    brave: true,
+    eglantine: false,
+    pass_through: false,
+    any_target: true,
+  });
+});
+
 test("scanStatus: empty root is all false", () => {
   const root = makeRoot();
   assert.deepEqual(scanStatus(root), {
@@ -84,9 +114,10 @@ test("scanStatus: empty root is all false", () => {
     steam: false,
     youtube: false,
     brave: false,
-    steam_or_kodi: false,
+    eglantine: false,
+    pass_through: false,
     any_target: false,
   });
-  assert.equal(steamOrKodiRunning(root), false);
+  assert.equal(passThroughAppsRunning(root), false);
   assert.equal(anyTargetAppRunning(root), false);
 });

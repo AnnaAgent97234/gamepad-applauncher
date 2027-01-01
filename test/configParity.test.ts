@@ -6,7 +6,9 @@ import * as path from "node:path";
 import {
   APPS,
   BRAVE_NAMES,
+  CLAMP_MAX_WIDTH,
   DBUS_CALL_TIMEOUT_MS,
+  EGLANTINE_NAMES,
   KODI_NAMES,
   LOCAL_ICON_EXTENSIONS,
   MAX_DEVICE_PROBE,
@@ -50,6 +52,13 @@ test("APPS matches launcher.py verbatim", () => {
       iconNames: ["brave-browser", "brave-desktop", "brave"],
       command: ["brave"],
     },
+    {
+      id: "eglantine",
+      label: "Eglantine",
+      iconBase: "eglantine",
+      iconNames: ["dev.eglantine.eglantine"],
+      command: [path.join(os.homedir(), "Downloads", "eglantine-linux-x86_64-pgo.AppImage")],
+    },
   ]);
 });
 
@@ -58,11 +67,13 @@ test("constants match the Python originals", () => {
   assert.equal(TILE_ICON_SIZE, 72);
   assert.equal(POLL_INTERVAL_MS, 2000);
   assert.equal(WINDOW_TITLE, "Launcher");
-  assert.equal(WINDOW_WIDTH, 1280);
-  assert.equal(WINDOW_HEIGHT, 650);
+  assert.equal(WINDOW_WIDTH, 1504);
+  assert.equal(WINDOW_HEIGHT, 750);
+  assert.equal(CLAMP_MAX_WIDTH, 1600);
   assert.deepEqual([...STEAM_NAMES], ["steam", "steamwebhelper"]);
   assert.deepEqual([...KODI_NAMES], ["kodi", "kodi.bin", "kodi-standalone"]);
   assert.deepEqual([...BRAVE_NAMES], ["brave", "brave-browser"]);
+  assert.deepEqual([...EGLANTINE_NAMES], ["eglantine", "eglantine-linux"]);
   assert.equal(YOUTUBE_PROFILE_MARKER, "BraveYouTubeTV");
   assert.deepEqual([...LOCAL_ICON_EXTENSIONS], ["svg", "png", "jpg", "jpeg", "webp"]);
   assert.equal(MAX_DEVICE_PROBE, 5);

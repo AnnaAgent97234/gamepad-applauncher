@@ -1,6 +1,8 @@
-// Port of profile_monitor.py: edge-triggered AntiMicroX set switching over
-// D-Bus. The D-Bus transport sits behind the AmxClient seam so the state
-// machine is unit-testable without a session bus.
+// Port of profile_monitor.py: level-triggered AntiMicroX set switching over
+// D-Bus. Every poll reads the gamepad's actual active set and corrects any
+// mismatch, so controller power-cycles self-heal. The D-Bus transport sits
+// behind the AmxClient seam so the state machine is unit-testable without a
+// session bus.
 import { Message, MessageType, sessionBus, type MessageBus } from "dbus-next";
 import {
   ANTIMICROX_BUS_NAME,
@@ -15,6 +17,7 @@ import { scanStatus, type ScanStatus } from "./procScan";
 
 export interface AmxClient {
   getSDLName(objectPath: string): Promise<string>;
+  getActiveSetNumber(objectPath: string): Promise<number>;
   setActiveSetNumber(objectPath: string, setNumber: number): Promise<void>;
 }
 
@@ -62,6 +65,13 @@ export class DbusAmxClient implements AmxClient {
     return first;
   }
 
+  async getActiveSetNumber(objectPath: string): Promise<number> {
+    const body = await this.call(objectPath, "getActiveSetNumber");
+    const first = body[0];
+    if (typeof first !== "number") throw new Error("unexpected getActiveSetNumber reply");
+    return first;
+  }
+
   async setActiveSetNumber(objectPath: string, setNumber: number): Promise<void> {
     // Gio convention: the parameter list is the tuple; on the wire each arg
     // keeps its own type, so a single int argument is signature "i".
@@ -80,8 +90,7 @@ export interface MonitorDeps {
 
 export class ProfileMonitor {
   private deviceIndex: number | null = null;
-  // None = unknown yet, forces an initial sync (profile_monitor.py).
-  private lastState: boolean | null = null;
+  private deviceWasPresent = false;
   private timer: NodeJS.Timeout | null = null;
   private readonly scan: () => ScanStatus;
   private readonly intervalMs: number;
@@ -92,7 +101,10 @@ export class ProfileMonitor {
   }
 
   async start(): Promise<void> {
-    this.deps.log("INFO", `Starting - polling every ${this.intervalMs / 1000}s for Steam/Kodi`);
+    this.deps.log(
+      "INFO",
+      `Starting - polling every ${this.intervalMs / 1000}s for Steam/Kodi/Eglantine (level-triggered)`,
+    );
     await this.tickOnce();
     this.timer = setInterval(() => {
       void this.tickOnce();
@@ -108,36 +120,64 @@ export class ProfileMonitor {
 
   /** One poll cycle; exposed for tests. Mirrors the main() while-loop body. */
   async tickOnce(): Promise<void> {
-    const suspended = this.scan().steam_or_kodi;
-    if (suspended !== this.lastState) {
-      const targetSet = suspended ? SET_BLANK : SET_NAV;
+    const suspended = this.scan().pass_through;
+    const targetSet = suspended ? SET_BLANK : SET_NAV;
+
+    // Reading the active set doubles as device-presence detection: it
+    // (re-)discovers the controller after a power-cycle and reports null
+    // whenever the gamepad or AntiMicroX is unreachable.
+    const actualSet = await this.getActiveSet();
+    const devicePresent = actualSet !== null;
+
+    if (devicePresent && !this.deviceWasPresent) {
+      this.deps.log(
+        "INFO",
+        `Controller (re)connected - AntiMicroX is on ${setLabel(actualSet)}, desired is ${setLabel(targetSet)}`,
+      );
+    }
+    this.deviceWasPresent = devicePresent;
+
+    if (devicePresent && actualSet !== targetSet) {
       if (await this.setActiveSet(targetSet)) {
         this.deps.log(
           "INFO",
-          `Steam/Kodi ${suspended ? "detected" : "no longer running"} -> AntiMicroX switched to ${
-            suspended ? "Set 2 (blank)" : "Set 1 (navigation)"
-          }`,
+          `AntiMicroX corrected ${setLabel(actualSet)} -> ${setLabel(targetSet)} (Steam/Kodi/Eglantine ${
+            suspended ? "running" : "not running"
+          })`,
         );
-        this.lastState = suspended;
       }
-      // On failure last_state is left as-is so we keep retrying every loop.
+      // On a failed D-Bus call we simply retry on the next cycle.
+    }
+  }
+
+  /** The gamepad's current active set number, or null if unreachable. */
+  private async getActiveSet(): Promise<number | null> {
+    const index = await this.ensureDevice();
+    if (index === null) return null;
+    try {
+      return await this.deps.client.getActiveSetNumber(`/InputDevice/${index}`);
+    } catch (e) {
+      this.deps.log(
+        "WARNING",
+        `D-Bus getActiveSetNumber failed (${errorMessage(e)}) - will re-discover the device`,
+      );
+      this.deviceIndex = null;
+      return null;
     }
   }
 
   private async setActiveSet(setNumber: number): Promise<boolean> {
-    if (this.deviceIndex === null) {
-      this.deviceIndex = await this.discoverDevice();
-      if (this.deviceIndex === null) {
-        this.deps.log(
-          "WARNING",
-          "No AntiMicroX controller found on D-Bus yet " +
-            "(is antimicrox running and is the gamepad connected?)",
-        );
-        return false;
-      }
+    const index = await this.ensureDevice();
+    if (index === null) {
+      this.deps.log(
+        "WARNING",
+        "No AntiMicroX controller found on D-Bus yet " +
+          "(is antimicrox running and is the gamepad connected?)",
+      );
+      return false;
     }
     try {
-      await this.deps.client.setActiveSetNumber(`/InputDevice/${this.deviceIndex}`, setNumber);
+      await this.deps.client.setActiveSetNumber(`/InputDevice/${index}`, setNumber);
       return true;
     } catch (e) {
       this.deps.log(
@@ -149,11 +189,17 @@ export class ProfileMonitor {
     }
   }
 
-  private async discoverDevice(): Promise<number | null> {
+  /** (Re-)discovers the controller when the index is unknown. Called on
+   *  every poll: AntiMicroX unregisters the D-Bus object on disconnect and
+   *  registers a fresh one on reconnect, so a power-cycled gamepad is found
+   *  again automatically. */
+  private async ensureDevice(): Promise<number | null> {
+    if (this.deviceIndex !== null) return this.deviceIndex;
     for (let index = 0; index < MAX_DEVICE_PROBE; index++) {
       try {
         const name = await this.deps.client.getSDLName(`/InputDevice/${index}`);
         this.deps.log("INFO", `Found controller at /InputDevice/${index}: ${name}`);
+        this.deviceIndex = index;
         return index;
       } catch {
         continue;
@@ -161,6 +207,12 @@ export class ProfileMonitor {
     }
     return null;
   }
+}
+
+function setLabel(setNumber: number): string {
+  if (setNumber === SET_BLANK) return "Set 2 (blank)";
+  if (setNumber === SET_NAV) return "Set 1 (navigation)";
+  return `Set ${setNumber + 1}`;
 }
 
 function errorMessage(e: unknown): string {

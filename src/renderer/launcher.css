@@ -22,7 +22,7 @@ body.has-wallpaper {
   justify-content: center;
 }
 
-/* Clamp(max 1400) + FlowBox: 5 per line of 200px tiles, 24px spacing. */
+/* Clamp(max 1600) + FlowBox: 5 per line of 200px tiles, 24px spacing. */
 #grid {
   display: flex;
   flex-wrap: wrap;

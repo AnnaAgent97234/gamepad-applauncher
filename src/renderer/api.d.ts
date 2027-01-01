@@ -3,7 +3,8 @@ interface ScanStatus {
   steam: boolean;
   youtube: boolean;
   brave: boolean;
-  steam_or_kodi: boolean;
+  eglantine: boolean;
+  pass_through: boolean;
   any_target: boolean;
 }
 

@@ -21,10 +21,11 @@ test("formatStatusDict reproduces the Python dict repr", () => {
       steam: false,
       youtube: false,
       brave: false,
-      steam_or_kodi: false,
+      eglantine: false,
+      pass_through: false,
       any_target: false,
     }),
-    "{'kodi': False, 'steam': False, 'youtube': False, 'brave': False, 'steam_or_kodi': False, 'any_target': False}",
+    "{'kodi': False, 'steam': False, 'youtube': False, 'brave': False, 'eglantine': False, 'pass_through': False, 'any_target': False}",
   );
   assert.equal(
     formatStatusDict({
@@ -32,10 +33,11 @@ test("formatStatusDict reproduces the Python dict repr", () => {
       steam: false,
       youtube: true,
       brave: false,
-      steam_or_kodi: true,
+      eglantine: true,
+      pass_through: true,
       any_target: true,
     }),
-    "{'kodi': True, 'steam': False, 'youtube': True, 'brave': False, 'steam_or_kodi': True, 'any_target': True}",
+    "{'kodi': True, 'steam': False, 'youtube': True, 'brave': False, 'eglantine': True, 'pass_through': True, 'any_target': True}",
   );
 });
 
@@ -46,7 +48,8 @@ test("selftest lines have the exact golden shape", () => {
       steam: false,
       youtube: false,
       brave: false,
-      steam_or_kodi: false,
+      eglantine: false,
+      pass_through: false,
       any_target: false,
     }) as const;
   // root does not exist -> every probe sees no processes (deterministic).
@@ -54,15 +57,16 @@ test("selftest lines have the exact golden shape", () => {
   assert.deepEqual(lines, [
     "Steam running       : False",
     "Kodi running         : False",
+    "Eglantine running    : False",
     "Brave (any) running   : False",
     "  - YouTube-TV kiosk  : False",
     "  - normal Brave      : False",
     "",
-    "steam_or_kodi_running() [suspends AntiMicroX] : False",
+    "pass_through_apps_running() [suspends AntiMicroX] : False",
     "any_target_app_running() [keeps launcher hidden] : False",
     "",
     "scan_status() [single-pass, used by the hot poll loops]:",
-    "  {'kodi': False, 'steam': False, 'youtube': False, 'brave': False, 'steam_or_kodi': False, 'any_target': False}",
+    "  {'kodi': False, 'steam': False, 'youtube': False, 'brave': False, 'eglantine': False, 'pass_through': False, 'any_target': False}",
   ]);
 });
 

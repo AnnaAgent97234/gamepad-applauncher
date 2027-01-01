@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   BRAVE_NAMES,
+  EGLANTINE_NAMES,
   KODI_NAMES,
   STEAM_NAMES,
   YOUTUBE_PROFILE_MARKER,
@@ -15,7 +16,8 @@ export interface ScanStatus {
   steam: boolean;
   youtube: boolean;
   brave: boolean;
-  steam_or_kodi: boolean;
+  eglantine: boolean;
+  pass_through: boolean;
   any_target: boolean;
 }
 
@@ -27,6 +29,7 @@ interface ProcInfo {
 const STEAM_SET = new Set<string>(STEAM_NAMES);
 const KODI_SET = new Set<string>(KODI_NAMES);
 const BRAVE_SET = new Set<string>(BRAVE_NAMES);
+const EGLANTINE_SET = new Set<string>(EGLANTINE_NAMES);
 
 /** Iterate /proc entries the way proc_utils._iter_procs does. */
 export function iterProcs(root = "/proc"): ProcInfo[] {
@@ -66,8 +69,13 @@ export function isAnyRunning(names: readonly string[], root = "/proc"): boolean 
   return iterProcs(root).some((p) => set.has(p.comm));
 }
 
-export function steamOrKodiRunning(root = "/proc"): boolean {
-  return iterProcs(root).some((p) => STEAM_SET.has(p.comm) || KODI_SET.has(p.comm));
+/** The condition that should suspend (blank) the AntiMicroX profile: Steam,
+ *  Kodi or Eglantine all have native controller support, so the gamepad
+ *  should pass straight through to them. */
+export function passThroughAppsRunning(root = "/proc"): boolean {
+  return iterProcs(root).some(
+    (p) => STEAM_SET.has(p.comm) || KODI_SET.has(p.comm) || EGLANTINE_SET.has(p.comm),
+  );
 }
 
 export function youtubeKioskRunning(root = "/proc"): boolean {
@@ -88,7 +96,11 @@ export function braveRunningAny(root = "/proc"): boolean {
 
 export function anyTargetAppRunning(root = "/proc"): boolean {
   return iterProcs(root).some(
-    (p) => STEAM_SET.has(p.comm) || KODI_SET.has(p.comm) || BRAVE_SET.has(p.comm),
+    (p) =>
+      STEAM_SET.has(p.comm) ||
+      KODI_SET.has(p.comm) ||
+      EGLANTINE_SET.has(p.comm) ||
+      BRAVE_SET.has(p.comm),
   );
 }
 
@@ -98,11 +110,14 @@ export function scanStatus(root = "/proc"): ScanStatus {
   let kodi = false;
   let youtube = false;
   let brave = false;
+  let eglantine = false;
   for (const { comm, cmdline } of iterProcs(root)) {
     if (STEAM_SET.has(comm)) {
       steam = true;
     } else if (KODI_SET.has(comm)) {
       kodi = true;
+    } else if (EGLANTINE_SET.has(comm)) {
+      eglantine = true;
     } else if (BRAVE_SET.has(comm)) {
       if (cmdline.some((a) => a.includes(YOUTUBE_PROFILE_MARKER))) {
         youtube = true;
@@ -116,7 +131,10 @@ export function scanStatus(root = "/proc"): ScanStatus {
     steam,
     youtube,
     brave,
-    steam_or_kodi: steam || kodi,
-    any_target: steam || kodi || youtube || brave,
+    eglantine,
+    // Apps whose native controller support means the gamepad should pass
+    // straight through to them (AntiMicroX gets blanked).
+    pass_through: steam || kodi || eglantine,
+    any_target: steam || kodi || youtube || brave || eglantine,
   };
 }

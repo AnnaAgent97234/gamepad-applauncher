@@ -2,17 +2,25 @@
 """
 gamepad-profile-monitor
 
-Independent daemon (runs regardless of whether the Launcher app is open).
+Independent daemon (runs whether or not the Launcher app is open).
 
-Watches for Steam or Kodi. While either is running, it tells the already
-running AntiMicroX instance (over D-Bus) to switch to Set 2 (blank), so the
-gamepad passes straight through to Steam/Kodi's own native controller
-support. When neither is running, it switches back to Set 1 (the navigation
-mappings used by the Launcher).
+Watches for Steam, Kodi and Eglantine. While any of them is running, tells
+an already-running AntiMicroX instance (over D-Bus) to switch to Set 2
+(blank) so the gamepad passes straight through to their own native
+controller support. When none are running, switches back to Set 1
+(the navigation mappings the Launcher uses).
+
+The poll loop is level-triggered: every cycle it reads the gamepad's actual
+active set (getActiveSetNumber) and corrects any mismatch with the desired
+one. This is what keeps controller power-cycles safe: AntiMicroX
+initialises every freshly connected gamepad to Set 1 (navigation), so an
+edge-triggered monitor would leave the navigation mappings active after a
+reconnect while Steam/Kodi/Eglantine was still running - i.e. both the
+navigation mappings and the app's native gamepad support active at once.
 
 This does NOT rely on AntiMicroX's "auto profile per window" feature, which
-is not supported on Wayland - it uses AntiMicroX's documented D-Bus API
-instead (io.github.antimicrox / InputDevice.setActiveSetNumber).
+is not supported on Wayland - it uses AntiMicroX's D-Bus API instead
+(io.github.antimicrox / InputDevice.setActiveSetNumber).
 """
 import logging
 import os
@@ -45,6 +53,14 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 
+def set_label(set_number):
+    if set_number == SET_BLANK:
+        return "Set 2 (blank)"
+    if set_number == SET_NAV:
+        return "Set 1 (navigation)"
+    return f"Set {set_number + 1}"
+
+
 class AntiMicroXController:
     """Thin wrapper around the AntiMicroX D-Bus InputDevice interface."""
 
@@ -65,29 +81,51 @@ class AntiMicroXController:
             None,
         )
 
-    def _discover_device(self):
-        for index in range(MAX_DEVICE_PROBE):
-            try:
-                result = self._call(index, "getSDLName")
-                name = result.unpack()[0]
-                log.info("Found controller at /InputDevice/%d: %s", index, name)
-                return index
-            except GLib.Error:
-                continue
-        return None
+    def _ensure_device(self):
+        """Return the /InputDevice/N index, (re-)discovering it if needed.
+
+        Called on every poll, so a controller that was powered off and back
+        on is found again automatically (AntiMicroX unregisters the D-Bus
+        object on disconnect and registers a fresh one on reconnect)."""
+        if self.device_index is None:
+            for index in range(MAX_DEVICE_PROBE):
+                try:
+                    result = self._call(index, "getSDLName")
+                    name = result.unpack()[0]
+                    log.info("Found controller at /InputDevice/%d: %s", index, name)
+                    self.device_index = index
+                    break
+                except GLib.Error:
+                    continue
+        return self.device_index
+
+    def get_active_set(self):
+        """The gamepad's current active set number, or None if unreachable."""
+        index = self._ensure_device()
+        if index is None:
+            return None
+        try:
+            result = self._call(index, "getActiveSetNumber")
+            return result.unpack()[0]
+        except GLib.Error as e:
+            log.warning(
+                "D-Bus getActiveSetNumber failed (%s) - will re-discover the device",
+                e.message,
+            )
+            self.device_index = None
+            return None
 
     def set_active_set(self, set_number):
-        if self.device_index is None:
-            self.device_index = self._discover_device()
-            if self.device_index is None:
-                log.warning(
-                    "No AntiMicroX controller found on D-Bus yet "
-                    "(is antimicrox running and is the gamepad connected?)"
-                )
-                return False
+        index = self._ensure_device()
+        if index is None:
+            log.warning(
+                "No AntiMicroX controller found on D-Bus yet "
+                "(is antimicrox running and is the gamepad connected?)"
+            )
+            return False
         try:
             self._call(
-                self.device_index,
+                index,
                 "setActiveSetNumber",
                 GLib.Variant("(i)", (set_number,)),
             )
@@ -102,25 +140,38 @@ class AntiMicroXController:
 
 
 def main():
-    log.info("Starting - polling every %ss for Steam/Kodi", POLL_INTERVAL_SECONDS)
+    log.info(
+        "Starting - polling every %ss for Steam/Kodi/Eglantine (level-triggered)",
+        POLL_INTERVAL_SECONDS,
+    )
     controller = AntiMicroXController()
-    last_state = None  # None = unknown yet, force an initial sync
+    device_was_present = False
 
     while True:
-        suspended = proc_utils.scan_status()["steam_or_kodi"]
+        suspended = proc_utils.scan_status()["pass_through"]
+        target_set = SET_BLANK if suspended else SET_NAV
 
-        if suspended != last_state:
-            target_set = SET_BLANK if suspended else SET_NAV
+        # Reading the active set doubles as device-presence detection: it
+        # (re-)discovers the controller after a power-cycle and reports
+        # None whenever the gamepad or AntiMicroX is unreachable.
+        actual_set = controller.get_active_set()
+        device_present = actual_set is not None
+
+        if device_present and not device_was_present:
+            log.info(
+                "Controller (re)connected - AntiMicroX is on %s, desired is %s",
+                set_label(actual_set), set_label(target_set),
+            )
+        device_was_present = device_present
+
+        if device_present and actual_set != target_set:
             if controller.set_active_set(target_set):
                 log.info(
-                    "Steam/Kodi %s -> AntiMicroX switched to %s",
-                    "detected" if suspended else "no longer running",
-                    "Set 2 (blank)" if suspended else "Set 1 (navigation)",
+                    "AntiMicroX corrected %s -> %s (Steam/Kodi/Eglantine %s)",
+                    set_label(actual_set), set_label(target_set),
+                    "running" if suspended else "not running",
                 )
-                last_state = suspended
-            # If the D-Bus call failed we deliberately leave last_state as-is
-            # so we keep retrying every loop until AntiMicroX/the controller
-            # becomes reachable.
+            # On a failed D-Bus call we simply retry on the next cycle.
 
         time.sleep(POLL_INTERVAL_SECONDS)
 
