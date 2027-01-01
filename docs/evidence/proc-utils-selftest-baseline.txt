@@ -1,0 +1,11 @@
+Steam running       : False
+Kodi running         : False
+Brave (any) running   : True
+  - YouTube-TV kiosk  : False
+  - normal Brave      : True
+
+steam_or_kodi_running() [suspends AntiMicroX] : False
+any_target_app_running() [keeps launcher hidden] : True
+
+scan_status() [single-pass, used by the hot poll loops]:
+  {'kodi': False, 'steam': False, 'youtube': False, 'brave': True, 'steam_or_kodi': False, 'any_target': True}
