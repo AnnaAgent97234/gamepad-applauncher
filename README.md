@@ -1,12 +1,13 @@
 # Gamepad App Launcher
 
-A resident, gamepad-navigable launcher for **Kodi**, **Steam**, **YouTube (TV)**
-and **Brave**, built for GNOME/Wayland (e.g. CachyOS). Pick an app and launch it
-with a controller; when it closes, the launcher returns to the front. No mouse.
+A resident, gamepad-navigable launcher for **Kodi**, **Steam**, **Eglantine**,
+**YouTube (TV)** and **Brave**, built for GNOME/Wayland (e.g. CachyOS). Pick an
+app and launch it with a controller; when it closes, the launcher returns to
+the front. No mouse.
 
 ```
  gamepad → AntiMicroX → arrows / Enter / Esc → GTK4 launcher
- Steam or Kodi running? → profile monitor switches AntiMicroX to
+ Steam, Kodi or Eglantine running? → profile monitor switches AntiMicroX to
  pass-through, so the gamepad controls the app directly
 ```
 
@@ -15,7 +16,7 @@ with a controller; when it closes, the launcher returns to the front. No mouse.
 | Module | Role |
 |---|---|
 | `launcher.py` | GTK4/libadwaita UI: tile grid, wallpaper, keyboard nav, launch + running state. Polls app state on a background thread and applies it on the GTK loop via `GLib.idle_add`, so I/O never blocks the UI. |
-| `profile_monitor.py` | Daemon. While Steam/Kodi runs, switches AntiMicroX (D-Bus `setActiveSetNumber`) to a pass-through set; otherwise restores navigation. Works around AntiMicroX auto-per-window profiles, unsupported on Wayland. |
+| `profile_monitor.py` | Daemon. While Steam/Kodi/Eglantine runs, switches AntiMicroX (D-Bus `setActiveSetNumber`) to a pass-through set; otherwise restores navigation. Works around AntiMicroX auto-per-window profiles, unsupported on Wayland. |
 | `proc_utils.py` | `/proc`-only detection (no psutil). Distinguishes the YouTube-TV kiosk from a normal Brave window via a dedicated-profile marker. |
 
 Resident by design: closing the window **hides** it (`Ctrl+Q` quits). Tiles are
@@ -27,9 +28,9 @@ keyboard input — gamepad translation is AntiMicroX's job.
 - **Wayland** session (GNOME or equivalent), on Linux (developed on CachyOS).
 - **Python 3** + **PyGObject** (`Gtk 4.0`, `Adw 1`).
 - **AntiMicroX** running, controller connected, **Set 1** mapped: arrows, A→Enter, B→Escape.
-- Target apps installed: **Kodi**, **Steam**, **Brave**.
+- Target apps installed: **Kodi**, **Steam**, **Brave**, **Eglantine** (AppImage, e.g. `~/Downloads/eglantine-linux-x86_64-pgo.AppImage`).
 - **YouTube tile**: `~/.local/bin/youtube-tv.sh` launching Brave kiosk with a dedicated profile (see below).
-- Optional: `icons/wallpaper.*` and `icons/youtube.*`.
+- Optional: `icons/wallpaper.*`, `icons/youtube.*`, `icons/eglantine.*` (the Eglantine tile ships with its icon extracted from the AppImage).
 
 ## Usage
 
@@ -47,7 +48,7 @@ python3 proc_utils.py        # self-test: prints live detection state
 | `Ctrl+Q` | Quit |
 | `F11` | Toggle fullscreen |
 
-When Kodi or Steam closes, the launcher re-presents itself automatically.
+When Kodi, Steam or Eglantine closes, the launcher re-presents itself automatically.
 
 ## Adding a new app
 

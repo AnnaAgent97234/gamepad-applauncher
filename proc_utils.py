@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Shared helpers for detecting whether Kodi / Steam / Brave (normal or the
-YouTube-TV kiosk) are currently running.
+Shared helpers for detecting whether Kodi / Steam / Eglantine / Brave
+(normal or the YouTube-TV kiosk) are currently running.
 
 Implemented with plain /proc parsing so the only runtime dependency stays
 PyGObject (which is already required for GTK4 / D-Bus) - no psutil needed.
@@ -19,6 +19,10 @@ import os
 STEAM_NAMES = {"steam", "steamwebhelper"}
 KODI_NAMES = {"kodi", "kodi.bin", "kodi-standalone"}
 BRAVE_NAMES = {"brave", "brave-browser"}
+# Switch emulator, launched as an AppImage. The inner binary is "eglantine";
+# "eglantine-linux" covers the truncated AppImage runtime name (comm is
+# capped at 15 chars: "eglantine-linux-x86_64-pgo.AppImage").
+EGLANTINE_NAMES = {"eglantine", "eglantine-linux"}
 
 # Must match the --user-data-dir marker used in youtube-tv.sh, so we can tell
 # the YouTube-TV kiosk apart from a normal Brave window (both are process
@@ -56,9 +60,15 @@ def is_any_running(names):
     return False
 
 
-def steam_or_kodi_running():
-    """The condition that should suspend (blank) the AntiMicroX profile."""
-    return is_any_running(STEAM_NAMES) or is_any_running(KODI_NAMES)
+def pass_through_apps_running():
+    """The condition that should suspend (blank) the AntiMicroX profile:
+    Steam, Kodi or Eglantine all have native controller support, so the
+    gamepad should pass straight through to them."""
+    return (
+        is_any_running(STEAM_NAMES)
+        or is_any_running(KODI_NAMES)
+        or is_any_running(EGLANTINE_NAMES)
+    )
 
 
 def youtube_kiosk_running():
@@ -83,13 +93,13 @@ def brave_running_any():
 
 def any_target_app_running():
     """Used by the launcher to decide whether it should re-present itself."""
-    return steam_or_kodi_running() or brave_running_any()
+    return pass_through_apps_running() or brave_running_any()
 
 
 def scan_status():
     """Single /proc pass returning every detection result at once.
 
-    The individual helpers above (steam_or_kodi_running, brave_running_any,
+    The individual helpers above (pass_through_apps_running, brave_running_any,
     etc.) are each a full /proc scan on their own, so calling several of them
     back-to-back (as a naive poll loop would) re-scans /proc repeatedly for
     no reason. Anything that needs more than one of these values in the same
@@ -100,12 +110,15 @@ def scan_status():
     kodi = False
     youtube = False
     brave = False
+    eglantine = False
 
     for name, cmdline in _iter_procs():
         if name in STEAM_NAMES:
             steam = True
         elif name in KODI_NAMES:
             kodi = True
+        elif name in EGLANTINE_NAMES:
+            eglantine = True
         elif name in BRAVE_NAMES:
             if any(YOUTUBE_PROFILE_MARKER in arg for arg in cmdline):
                 youtube = True
@@ -117,19 +130,23 @@ def scan_status():
         "steam": steam,
         "youtube": youtube,
         "brave": brave,
-        "steam_or_kodi": steam or kodi,
-        "any_target": steam or kodi or youtube or brave,
+        "eglantine": eglantine,
+        # Apps whose native controller support means the gamepad should
+        # pass straight through to them (AntiMicroX gets blanked).
+        "pass_through": steam or kodi or eglantine,
+        "any_target": steam or kodi or youtube or brave or eglantine,
     }
 
 
 if __name__ == "__main__":
     print("Steam running       :", is_any_running(STEAM_NAMES))
     print("Kodi running         :", is_any_running(KODI_NAMES))
+    print("Eglantine running    :", is_any_running(EGLANTINE_NAMES))
     print("Brave (any) running   :", brave_running_any())
     print("  - YouTube-TV kiosk  :", youtube_kiosk_running())
     print("  - normal Brave      :", brave_normal_running())
     print()
-    print("steam_or_kodi_running() [suspends AntiMicroX] :", steam_or_kodi_running())
+    print("pass_through_apps_running() [suspends AntiMicroX] :", pass_through_apps_running())
     print("any_target_app_running() [keeps launcher hidden] :", any_target_app_running())
     print()
     print("scan_status() [single-pass, used by the hot poll loops]:")
