@@ -210,6 +210,12 @@ function startLauncher(): void {
     app.quit();
     return;
   }
+  // Electron funnels SIGTERM/SIGINT and session logout through app.quit().
+  // Without this, the window close handler below hides the window and
+  // swallows every quit request, leaving the process alive until SIGKILL.
+  app.on("before-quit", () => {
+    quitting = true;
+  });
   // The original Gtk.ApplicationWindow has no menu bar.
   Menu.setApplicationMenu(null);
   const win = createLauncherWindow();
