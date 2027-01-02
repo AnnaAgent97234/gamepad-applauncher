@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: file:; font-src 'self'"
+    />
+    <title>Launcher</title>
+    <link rel="stylesheet" href="launcher.css" />
+  </head>
+  <body>
+    <div id="scrim">
+      <div id="grid"></div>
+    </div>
+    <div id="toasts" aria-live="polite"></div>
+    <script src="../../dist/renderer/launcher.js"></script>
+  </body>
+</html>

@@ -1,0 +1,117 @@
+/* Port of the GTK CSS in launcher.py (named colors resolved to the running
+   libadwaita theme: accent_bg #2190a4, accent #007184, success #007c3d). */
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: system-ui, sans-serif;
+  background-color: #242424;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+body.has-wallpaper {
+  background-image: url("../../icons/wallpaper.jpg");
+}
+
+/* .launcher-scrim: alpha(black, 0.32) */
+#scrim {
+  min-height: 100vh;
+  background-color: rgba(0, 0, 0, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Clamp(max 1600) + FlowBox: 5 per line of 200px tiles, 24px spacing. */
+#grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  justify-content: center;
+  align-items: center;
+  max-width: 1096px;
+  padding: 24px;
+}
+
+/* .launcher-tile: 200x200 circle, padding 20px, alpha(black, 0.28) */
+.tile {
+  width: 200px;
+  height: 200px;
+  box-sizing: border-box;
+  padding: 20px;
+  border: none;
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+/* :focus/:selected: alpha(@accent_bg_color, 0.45) + 3px @accent_color ring */
+.tile:focus,
+.tile.selected {
+  background-color: rgba(33, 144, 164, 0.45);
+  outline: 3px solid #007184;
+  outline-offset: -3px;
+}
+
+.tile img {
+  width: 72px;
+  height: 72px;
+  pointer-events: none;
+}
+
+/* .launcher-title */
+.tile .title {
+  font-size: 1.45em;
+  margin-top: 10px;
+  font-weight: bold;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+/* .running-dot: hidden until the app is running */
+.running-dot {
+  opacity: 0;
+  color: #007c3d;
+  font-size: 10px;
+  line-height: 1;
+}
+.tile.running .running-dot {
+  opacity: 1;
+}
+
+/* ToastOverlay: dark pill, bottom center, queued */
+#toasts {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: rgba(45, 45, 45, 0.95);
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 0.95em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.toast-close {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 1.1em;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
