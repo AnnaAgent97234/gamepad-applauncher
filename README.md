@@ -30,8 +30,8 @@ Electron + TypeScript port of the original Python/GTK launcher.
 ## Prerequisites
 
 Reference environment: Arch Linux / CachyOS with GNOME on Wayland. The
-launcher unit runs with `--ozone-platform=x11` (XWayland); native Wayland is
-untested. X11 sessions work too.
+deployed units launch the AppImage without an `--ozone-platform` flag;
+native Wayland is untested. X11 sessions work too.
 
 - **Node.js ≥ 22** and npm, with network access (for building from source).
 - **AntiMicroX** — a build with Qt6 (required for its D-Bus interface), running
@@ -66,7 +66,15 @@ users should use the AppImage or the unpacked directory. The packaged app
 bundles `dist/`, `src/renderer/` and `icons/` (appId
 `com.cachyos.GamepadLauncher`).
 
-Install the unpacked build:
+Install the AppImage (the path the systemd units expect):
+
+```bash
+mkdir -p ~/Applications
+cp release/*.AppImage ~/Applications/GamepadLauncher.AppImage
+chmod +x ~/Applications/GamepadLauncher.AppImage
+```
+
+Or install the unpacked build:
 
 ```bash
 mkdir -p ~/.local/opt/gamepad-applauncher
@@ -93,47 +101,97 @@ complains about a missing Electron binary, fetch it with
 
 ### Autostart services
 
-Two user systemd units keep the launcher and the monitor alive across logins.
+The Electron app runs as two user systemd units. Neither unit is `enable`d —
+the only login trigger is the XDG autostart entry below, which starts the
+launcher unit; the monitor follows it via `Wants=`.
+
+The AppImage lives at a version-less path so updates never break the unit:
+`~/Applications/GamepadLauncher.AppImage`.
 
 `~/.config/systemd/user/gamepad-launcher.service`:
 
 ```ini
 [Unit]
-Description=Gamepad Launcher
-After=graphical-session.target antimicrox.service
+Description=Gamepad Launcher (Electron)
 PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
-ExecStart=%h/.local/opt/gamepad-applauncher/gamepad-applauncher --ozone-platform=x11
-KillMode=process
+ExecStart=%h/Applications/GamepadLauncher.AppImage
 Restart=on-failure
+RestartSec=3
 
 [Install]
 WantedBy=graphical-session.target
 ```
 
-`~/.config/systemd/user/gamepad-profile-monitor.service`:
+`~/.config/systemd/user/gamepad-launcher-monitor.service`:
 
 ```ini
 [Unit]
-Description=Gamepad AntiMicroX profile monitor
-After=graphical-session.target antimicrox.service
+Description=Gamepad Launcher - AntiMicroX profile monitor (Electron)
 PartOf=graphical-session.target
+After=graphical-session.target antimicrox.service
+Wants=gamepad-launcher.service
 
 [Service]
-ExecStart=%h/.local/opt/gamepad-applauncher/gamepad-applauncher --role=monitor --ozone-platform=headless
+ExecStart=%h/Applications/GamepadLauncher.AppImage --role=monitor
 Restart=on-failure
+RestartSec=3
 
 [Install]
 WantedBy=graphical-session.target
 ```
+
+`~/.config/autostart/gamepad-launcher-electron.desktop` (the login trigger):
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Gamepad Launcher (autostart)
+Exec=systemctl --user start --no-block gamepad-launcher.service
+NoDisplay=true
+```
+
+`~/.local/bin/gamepad-launcher` (executable wrapper — menu entry and manual
+launches go through it so they are supervised too):
+
+```sh
+#!/bin/sh
+unit=gamepad-launcher.service
+if systemctl --user is-active --quiet "$unit"; then
+	# Already running: the single-instance lock focuses the window
+	exec "$HOME/Applications/GamepadLauncher.AppImage"
+fi
+systemctl --user reset-failed "$unit" 2>/dev/null
+exec systemctl --user start "$unit"
+```
+
+The menu entry `~/.local/share/applications/gamepad-launcher-electron.desktop`
+points `Exec=` at that wrapper (desktop files do not expand `~` or `%h`) and
+at the icon saved in `~/.local/share/icons/`.
 
 Then:
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now gamepad-launcher gamepad-profile-monitor
+systemctl --user start gamepad-launcher
 ```
+
+Do **not** `enable` the units — the autostart entry is the only login
+trigger. Recovery behaviour of the unit:
+
+- `Restart=on-failure` restarts after crashes and signals like `SIGKILL`,
+  but **not** after exit code 0 or a clean `SIGTERM` (quit from the UI or
+  session shutdown keep the launcher closed).
+- After 5 starts in 300 seconds the unit stays `failed`; clear it with
+  `systemctl --user reset-failed gamepad-launcher` (the wrapper does this
+  automatically on a manual launch).
+- Games are launched via `systemd-run --user --scope`, outside the
+  launcher's cgroup, so a launcher crash or restart never kills a running
+  game.
 
 Keep the existing `antimicrox.service` enabled — the monitor talks to
 AntiMicroX over session D-Bus.
@@ -142,24 +200,25 @@ AntiMicroX over session D-Bus.
 
 If you ran the Python/GTK version:
 
-1. The new monitor unit reuses the name `gamepad-profile-monitor.service` —
-   back up the old `~/.config/systemd/user/gamepad-profile-monitor.service`
-   before installing the new one.
-2. Disable and remove the old autostart entry
-   `~/.config/autostart/gamepad-launcher.desktop` (it launches
-   `~/.local/bin/gamepad-launcher`, which runs the Python `launcher.py`).
-3. Install the new units as above, then:
+1. **Stop and disable the old supervisor first**, then stop the Python
+   process — otherwise it respawns:
+   `~/.config/autostart/gamepad-launcher.desktop` and
+   `~/.config/systemd/user/gamepad-profile-monitor.service`
+   (`systemctl --user disable --now gamepad-profile-monitor`).
+2. Install the AppImage to `~/Applications/GamepadLauncher.AppImage` and
+   `chmod +x` it; save the icon to `~/.local/share/icons/`.
+3. Install the two units, the autostart entry and the wrapper above, then:
 
    ```bash
    systemctl --user daemon-reload
-   systemctl --user enable gamepad-launcher gamepad-profile-monitor
-   systemctl --user restart gamepad-launcher gamepad-profile-monitor
+   systemctl --user start gamepad-launcher
    ```
 
 4. Keep `antimicrox.service` as is.
-5. Only after the new units are confirmed working, remove the old Python
-   install: `~/.local/share/gamepad-launcher/` and the
-   `~/.local/bin/gamepad-launcher` wrapper.
+5. Only after the new setup is confirmed working, remove the old Python
+   install: `~/.local/share/gamepad-launcher/`, the old
+   `~/.local/bin/gamepad-launcher` script, the old autostart and menu
+   entries, and the old `gamepad-profile-monitor.service` unit.
 
 ## How to use
 
@@ -209,7 +268,7 @@ bundled placeholder.
 
 ### A. First-run checklist
 
-1. `systemctl --user status gamepad-launcher gamepad-profile-monitor` — both
+1. `systemctl --user status gamepad-launcher gamepad-launcher-monitor` — both
    `active (running)`.
 2. Connect the gamepad. AntiMicroX should show it on **Set 1 (navigation)**.
 3. The launcher appears; move with the D-pad; press A on Kodi — Kodi starts.
@@ -312,8 +371,8 @@ focus mid-kiosk.)
 
 - Only the first controller found (lowest `/InputDevice/N` index) is managed;
   multi-pad setups are not supported.
-- Native Wayland is untested — the launcher unit forces
-  `--ozone-platform=x11` (XWayland).
+- Native Wayland is untested — the reference deployment ran under XWayland
+  without forcing `--ozone-platform`.
 - The Escape key is not handled: only Ctrl+Q quits, and the window close
   button hides.
 - The launcher re-appears only when **all** target apps have closed; since a
