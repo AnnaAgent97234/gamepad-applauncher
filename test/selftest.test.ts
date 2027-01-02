@@ -7,12 +7,20 @@ import * as path from "node:path";
 import { formatStatusDict, selftestLines } from "../src/main/selftest";
 import { scanStatus } from "../src/main/procScan";
 
-const PY_PROC_UTILS = path.join(
-  os.homedir(),
-  "dev",
-  "gamepad-applauncher-src",
-  "proc_utils.py",
-);
+/** Local checkout of the Python original used as the parity baseline;
+ *  lives under ~/dev or ~/Dev depending on the machine (PR #2 review). */
+function findReferenceProcUtils(): string | null {
+  for (const dir of ["dev", "Dev"]) {
+    const candidate = path.join(
+      os.homedir(),
+      dir,
+      "gamepad-applauncher-src",
+      "proc_utils.py",
+    );
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 
 test("formatStatusDict reproduces the Python dict repr", () => {
   assert.equal(
@@ -71,11 +79,12 @@ test("selftest lines have the exact golden shape", () => {
 });
 
 test("live parity with python3 proc_utils.py selftest", (t) => {
-  if (!fs.existsSync(PY_PROC_UTILS)) {
+  const reference = findReferenceProcUtils();
+  if (reference === null) {
     t.skip("reference source tree not present");
     return;
   }
-  const run = (): string => execFileSync("python3", [PY_PROC_UTILS], { encoding: "utf8" });
+  const run = (): string => execFileSync("python3", [reference], { encoding: "utf8" });
   const before = run();
   const port = selftestLines(() => scanStatus()).join("\n") + "\n";
   const after = run();
