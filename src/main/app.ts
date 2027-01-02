@@ -122,9 +122,33 @@ function launchCommand(entry: AppEntry, win: BrowserWindow | null): void {
     process.stderr.write(`[launcher] failed to launch ${repr}: ${errMessage(e)}\n`);
     sendToast(win, `Failed to launch ${entry.label}: ${errMessage(e)}`);
   };
+  const spawnDirect = (): void => {
+    try {
+      const child = spawn(bin, args, { stdio: "ignore" });
+      child.on("error", fail);
+      child.unref();
+    } catch (e) {
+      fail(e);
+    }
+  };
   try {
-    const child = spawn(bin, args, { stdio: "ignore" });
-    child.on("error", fail);
+    // Run the target app in its own transient scope, outside this process's
+    // cgroup: when the launcher is restarted by its supervisor (or crashes),
+    // systemd kills the whole service cgroup, which would take a running game
+    // down with it. The scope keeps the game alive across launcher restarts.
+    const child = spawn(
+      "systemd-run",
+      ["--user", "--scope", "--quiet", "--", bin, ...args],
+      { stdio: "ignore" },
+    );
+    child.on("error", (e) => {
+      // systemd-run unavailable (not a systemd session): fall back to a
+      // plain spawn, matching the old behaviour.
+      process.stderr.write(
+        `[launcher] systemd-run failed (${errMessage(e)}), launching ${repr} directly\n`,
+      );
+      spawnDirect();
+    });
     child.unref();
   } catch (e) {
     fail(e);
@@ -152,7 +176,7 @@ function createLauncherWindow(): BrowserWindow {
   win.on("close", (event) => {
     // app.quit() closes windows; without the flag the hide would swallow
     // the quit (the original GTK app destroys its window on quit).
-    if (quitting) return;
+    if (quitting || forceDestroy) return;
     event.preventDefault();
     win.hide();
   });
@@ -161,6 +185,9 @@ function createLauncherWindow(): BrowserWindow {
 }
 
 let quitting = false;
+// Set while replacing a crashed window: destroy() must not be intercepted
+// by the hide-on-close handler above.
+let forceDestroy = false;
 
 function registerLauncherIpc(getWindow: () => BrowserWindow | null): void {
   const apps = APPS.map((entry) => ({
@@ -218,27 +245,58 @@ function startLauncher(): void {
   });
   // The original Gtk.ApplicationWindow has no menu bar.
   Menu.setApplicationMenu(null);
-  const win = createLauncherWindow();
+  let win: BrowserWindow | null = createLauncherWindow();
   registerLauncherIpc(() => BrowserWindow.getAllWindows()[0] ?? null);
+
+  // Renderer crash recovery: replace the dead window in place. If the
+  // renderer keeps crashing (3+ in 60s), exit non-zero so the supervisor
+  // restarts the whole app instead of looping on a broken window.
+  let rendererCrashTimes: number[] = [];
+  win.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit") return;
+    const now = Date.now();
+    rendererCrashTimes = rendererCrashTimes.filter((t) => now - t <= 60_000);
+    rendererCrashTimes.push(now);
+    process.stderr.write(
+      `[launcher] renderer gone (${details.reason}) - ${rendererCrashTimes.length} crash(es) in the last 60s\n`,
+    );
+    if (rendererCrashTimes.length >= 3) {
+      process.stderr.write(
+        "[launcher] repeated renderer crashes - exiting non-zero for the supervisor to restart\n",
+      );
+      app.exit(1);
+      return;
+    }
+    if (win !== null && !win.isDestroyed()) {
+      forceDestroy = true;
+      win.destroy();
+      forceDestroy = false;
+    }
+    win = createLauncherWindow();
+  });
+
   app.on("second-instance", () => {
     // do_activate() re-presents the window on every activation.
-    win.show();
-    win.focus();
+    if (win !== null && !win.isDestroyed()) {
+      win.show();
+      win.focus();
+    }
   });
 
   // Poll worker: same edge semantics as the original poll thread.
   let wasRunning = scanStatus().any_target;
   setInterval(() => {
-    if (win.isDestroyed()) return;
+    if (win === null || win.isDestroyed()) return;
+    const current = win;
     const status = scanStatus();
     const running = status.any_target;
     if (wasRunning && !running) {
       process.stderr.write("[launcher] all target apps closed - re-presenting launcher\n");
-      win.show();
-      win.focus();
+      current.show();
+      current.focus();
     }
     wasRunning = running;
-    win.webContents.send("launcher:state", status);
+    current.webContents.send("launcher:state", status);
   }, POLL_INTERVAL_MS);
 }
 
